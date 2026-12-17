@@ -27,7 +27,7 @@ MODULE_DESC=(
     "nvm:Node.js版本管理器 + Node.js LTS + npm全局包"
     "rustup:Rust工具链管理器 + stable工具链"
     "gvm:Go版本管理器 + Go 1.24.13"
-    "sdkman:JDK版本管理器 + Java 25.0.2-ms"
+    "sdkman:JDK版本管理器 + Java 25.0.4-tem"
     "code-server:VS Code Web服务端"
     "chsrc:全平台换源工具"
     "xcmd:x-cmd Shell工具集合"
@@ -147,17 +147,27 @@ install_uv() {
     fi
 
     chmod +x "${INSTALL_TMPDIR}/install_uv.sh"
-    env \
+    if ! env \
         UV_INSTALLER_GHE_BASE_URL="${UV_INSTALLER_GHE_BASE_URL:-}" \
         UV_PYTHON_INSTALL_MIRROR="${UV_PYTHON_INSTALL_MIRROR:-}" \
         UV_DEFAULT_INDEX="${UV_DEFAULT_INDEX:-}" \
-        bash "${INSTALL_TMPDIR}/install_uv.sh"
+        bash "${INSTALL_TMPDIR}/install_uv.sh"; then
+        log_warn "uv 镜像下载失败，使用官方地址重试..."
+        env UV_INSTALLER_GHE_BASE_URL="" \
+            UV_PYTHON_INSTALL_MIRROR="" \
+            UV_DEFAULT_INDEX="${UV_DEFAULT_INDEX:-}" \
+            bash "${INSTALL_TMPDIR}/install_uv.sh"
+    fi
 
     export PATH="$HOME/.local/bin:$PATH"
     log_info "uv 安装完成"
 
     log_info "安装 Python 3.11..."
-    uv python install 3.11 2>/dev/null || log_warn "Python 3.11 安装可能已完成或失败"
+    if ! uv python install 3.11; then
+        log_warn "uv Python 镜像下载失败，使用官方地址重试..."
+        env -u UV_PYTHON_INSTALL_MIRROR -u UV_INSTALLER_GHE_BASE_URL \
+            uv python install 3.11
+    fi
 
     log_info "Python 环境安装完成"
 }
@@ -196,11 +206,11 @@ install_nvm() {
 
     setup_nvm_env
 
-    log_info "安装 Node.js LTS..."
+    log_info "安装 Node.js 24 LTS..."
     set +u  # nvm uses unbound variables internally
-    nvm install --lts
-    nvm use --lts
-    nvm alias default 'lts/*'
+    nvm install 24
+    nvm use 24
+    nvm alias default 24
     set -u
 
     if [ "$use_cn" = "true" ]; then
@@ -389,25 +399,18 @@ SDKMAN_CONFIG
 
     set +u; setup_sdkman_env; set -u
 
-    # Persist the mirror setting in shell profiles
-    if [ "$use_cn" = "true" ]; then
-        for pf in "$HOME/.bashrc" "$HOME/.profile" "$HOME/.zshrc"; do
-            if [ -f "$pf" ]; then
-                if ! grep -q "SDKMAN_CANDIDATES_API" "$pf" 2>/dev/null; then
-                    cat >> "$pf" <<'SDKMAN_PROFILE'
+    # SDKMAN mirror selection is process-local; leave future shell sessions on their default API.
 
-# SDKMAN mirror (added by dev-env-setups)
-export SDKMAN_CANDIDATES_API="https://mirror.sdkman.io/2"
-SDKMAN_PROFILE
-                fi
-            fi
-        done
-    fi
-
-    log_info "安装 Java 25.0.2-ms..."
+    log_info "安装 Java 25.0.4-tem..."
+    local java_version="${JAVA_VERSION:-25.0.4-tem}"
     set +u
-    sdk install java 25.0.2-ms 2>/dev/null || log_warn "Java 25.0.2-ms 可能已安装或安装失败"
-    sdk default java 25.0.2-ms 2>/dev/null || true
+    if ! sdk install java "$java_version"; then
+        log_warn "SDKMAN 镜像安装失败，切换官方 API 重试..."
+        export SDKMAN_CANDIDATES_API="https://api.sdkman.io/2"
+        sdk flush candidates
+        sdk install java "$java_version" || return 1
+    fi
+    sdk default java "$java_version" || return 1
     set -u
 
     log_info "Java 环境安装完成"
@@ -449,12 +452,12 @@ install_code_server() {
     sudo_cmd ln -fs "/usr/local/lib/code-server-${cs_version}/bin/code-server" \
                      /usr/local/bin/code-server
 
-    # GitHub Copilot 扩展安装（仅在非 Docker 环境尝试，需要访问 VS Code marketplace）
-    if ! is_docker_env && command_exists code-server; then
+    # GitHub Copilot 扩展安装（无需启动 code-server 服务）
+    if command_exists code-server; then
         log_info "安装 GitHub Copilot 扩展..."
         export EXTENSIONS_GALLERY='{"serviceUrl": "https://marketplace.visualstudio.com/_apis/public/gallery", "itemUrl": "https://marketplace.visualstudio.com/items"}'
         code-server --install-extension github.copilot --force 2>/dev/null || \
-            log_warn "GitHub Copilot 扩展安装失败（可能需要 code-server 重启后手动安装）"
+            log_warn "GitHub Copilot 扩展安装失败（可稍后手动安装）"
     fi
 
     log_info "code-server v${cs_version} 安装完成"
@@ -577,8 +580,8 @@ RBENV_PROFILE
         log_info "配置 RubyGems 镜像: ${MIRROR_RUBYGEMS_SOURCE}"
         eval "$(rbenv init - bash)"
         gem sources --add "${MIRROR_RUBYGEMS_SOURCE}" --remove https://rubygems.org/ 2>/dev/null || true
-        gem install bundler 2>/dev/null || true
     fi
+    gem install bundler --no-document || log_warn "Bundler 安装失败，将在模块验证中报错"
 
     log_info "Ruby 环境安装完成"
 }
@@ -728,14 +731,22 @@ LUAENV_PROFILE
 
     curl -fsSL --retry 3 -o "${INSTALL_TMPDIR}/luarocks.tar.gz" "$luarocks_url"
     tar -xzf "${INSTALL_TMPDIR}/luarocks.tar.gz" -C "${INSTALL_TMPDIR}/"
+    set +u
     (
         cd "${INSTALL_TMPDIR}/luarocks-${luarocks_version}" || exit 1
         ./configure --prefix="$HOME/.luaenv/versions/${lua_version}" \
             --with-lua="$HOME/.luaenv/versions/${lua_version}" \
             --lua-suffix=""
         make -j"$(nproc)" && make install
-    ) 2>&1 | tail -3 || log_warn "LuaRocks 安装可能失败"
+    ) 2>&1 | tail -3
+    local luarocks_status=${PIPESTATUS[0]}
+    set -u
+    if [ "$luarocks_status" -ne 0 ]; then
+        log_error "LuaRocks 安装失败"
+        return 1
+    fi
 
+    luaenv rehash
     log_info "Lua 环境安装完成"
 }
 

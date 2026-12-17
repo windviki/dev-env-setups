@@ -51,6 +51,36 @@ git clone <repo-url> && cd dev-env-setups
 ./setup.sh --cn --only base,uv,nvm --dry-run
 ```
 
+## Windows native 使用
+
+```powershell
+# 完整安装；首次运行使用 Bypass，脚本本身兼容 Windows PowerShell 5.1+
+powershell -ExecutionPolicy Bypass -File .\setup.ps1 -CN
+
+# 选择性安装与预览
+.\setup.ps1 -CN -Only base,uv,nvm,rustup,gvm,sdkman
+.\setup.ps1 -CN -Skip docker,code-server
+.\setup.ps1 -DryRun -Only uv,nvm
+```
+
+安装完成后重新打开 PowerShell。公共 PATH 由 `~/.dev-env-setups/env.ps1` 加载，避免已有机器级运行时遮挡版本管理器。
+
+Windows 下各模块保持原有 ID，但使用平台原生实现：Python 使用 uv，Node 使用 nvm-windows，Go 使用 `g`，Ruby/PHP/Java 使用 Scoop 多版本和 `scoop reset`，Lua 使用 hererocks，R 使用 rig 用户模式，Perl 也使用 Scoop。
+
+```powershell
+# 版本管理示例
+nvm install 24; nvm list; nvm use <installed-24.x.x>
+g ls-remote stable; g install 1.24.13; g use 1.24.13
+rustup toolchain install stable; rustup default stable
+scoop reset ruby
+scoop reset php
+scoop reset temurin-lts-jdk
+rig add release; rig default release
+scoop reset perl
+```
+
+Windows 的 `base` 模块提供 MinGW、Make、CMake 和 Ninja。`sdkman` 模块额外安装 Maven、Gradle；其他语言包管理器包括 npm、Cargo、Go modules、RubyGems/Bundler、Composer、LuaRocks、R packages 和 cpanm。
+
 ## Docker 镜像构建
 
 ### 生成 Dockerfile
@@ -65,6 +95,15 @@ git clone <repo-url> && cd dev-env-setups
 # 只包含 Python + Node.js 的精简镜像
 ./setup.sh --cn --docker --only base,uv,nvm > Dockerfile
 ```
+
+### Windows 主机生成
+
+```powershell
+# 通过 Git Bash 复用同一个 Linux Dockerfile 生成器
+.\setup.ps1 -CN -Docker -BaseImage ubuntu:22.04 -Output Dockerfile
+```
+
+`-Output` 是 Windows PowerShell 5.1 下的推荐方式，因为它会生成无 BOM 的 UTF-8 文件。
 
 ### 构建镜像
 
@@ -124,7 +163,7 @@ docker run -it dev-env:latest bash
 
 ### sdkman - Java 环境
 
-安装 sdkman JDK 版本管理器和 Java 25.0.2-ms。
+安装 sdkman JDK 版本管理器和 Java 25.0.4-tem。
 
 **前置**: base（unzip, zip, curl）  
 **耗时**: ~2分钟  

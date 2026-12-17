@@ -15,6 +15,7 @@ ONLY_MODULES=""
 SKIP_MODULES=""
 GENERATE_DOCKERFILE="false"
 DRY_RUN="false"
+STRICT="false"
 
 usage() {
     cat <<EOF
@@ -47,6 +48,7 @@ dev-env-setups v${VERSION} - 一键开发环境搭建脚本
 
 其他:
   --dry-run             仅打印将要执行的操作，不实际安装
+  --strict              任一模块失败时返回非零退出码（Docker 构建默认启用）
   -h, --help            显示此帮助信息
 
 示例:
@@ -77,7 +79,12 @@ parse_args() {
             --cn)
                 USE_CN="true" ;;
             --cn-github-proxy)
-                MIRROR_FOR_GITHUB="$2"; shift ;;
+                if [ "$2" = "direct" ]; then
+                    MIRROR_FOR_GITHUB=""
+                else
+                    MIRROR_FOR_GITHUB="$2"
+                fi
+                shift ;;
             --cn-apt-source)
                 MIRROR_APT_SOURCE="$2"; shift ;;
             --cn-docker-mirror)
@@ -104,6 +111,8 @@ parse_args() {
                 BASE_IMAGE="$2"; shift ;;
             --dry-run)
                 DRY_RUN="true" ;;
+            --strict)
+                STRICT="true" ;;
             -h|--help)
                 usage; exit 0 ;;
             *)
@@ -181,8 +190,33 @@ run_install() {
     esac
 }
 
+verify_module() {
+    local module="$1"
+    case "$module" in
+        base)        command_exists gcc && command_exists make && command_exists git ;;
+        docker)      command_exists docker ;;
+        uv)          command_exists uv && uv python find 3.11 >/dev/null 2>&1 ;;
+        nvm)         command_exists nvm && command_exists node && command_exists npm && \
+                     command_exists tsc && command_exists bun && command_exists yarn && command_exists pnpm ;;
+        rustup)      command_exists rustup && command_exists rustc && command_exists cargo ;;
+        gvm)         command_exists gvm && command_exists go ;;
+        sdkman)      command_exists sdk && command_exists java ;;
+        code-server) command_exists code-server ;;
+        chsrc)       command_exists chsrc ;;
+        xcmd)        [ -d "$HOME/.x-cmd.root" ] ;;
+        rbenv)       command_exists rbenv && command_exists ruby && command_exists gem && command_exists bundle ;;
+        phpbrew)     command_exists phpbrew && command_exists php && command_exists composer ;;
+        luaenv)      command_exists luaenv && command_exists lua && command_exists luarocks ;;
+        rig)         command_exists rig && command_exists Rscript ;;
+        sqlite3)     command_exists sqlite3 ;;
+        perl)        command_exists perl ;;
+        *)           return 1 ;;
+    esac
+}
+
 local_install() {
     local modules=("$@")
+    local failed_modules=()
 
     echo -e "${BLUE}${BOLD}"
     echo "╔══════════════════════════════════════════════╗"
@@ -210,18 +244,26 @@ local_install() {
         if [ "$DRY_RUN" = "true" ]; then
             log_info "[DRY-RUN] 将执行: install_${module}"
         else
-            if ! run_install "$module" "$USE_CN"; then
-                log_error "模块 $module 安装失败，继续安装后续模块..."
+            if ! run_install "$module" "$USE_CN" || ! verify_module "$module"; then
+                failed_modules+=("$module")
+                log_error "模块 $module 安装或验证失败，继续安装后续模块..."
             fi
         fi
     done
 
-    echo ""
-    echo -e "${GREEN}${BOLD}"
-    echo "╔══════════════════════════════════════════════╗"
-    echo "║          所有模块安装完成！                  ║"
-    echo "╚══════════════════════════════════════════════╝"
-    echo -e "${PLAIN}"
+    if [ ${#failed_modules[@]} -gt 0 ]; then
+        log_error "以下模块安装或验证失败: ${failed_modules[*]}"
+        if [ "$STRICT" = "true" ]; then
+            return 1
+        fi
+    else
+        echo ""
+        echo -e "${GREEN}${BOLD}"
+        echo "╔══════════════════════════════════════════════╗"
+        echo "║          所有模块安装完成！                  ║"
+        echo "╚══════════════════════════════════════════════╝"
+        echo -e "${PLAIN}"
+    fi
 
     if [ "$USE_CN" = "true" ]; then
         echo ""
@@ -251,6 +293,23 @@ FROM ${BASE_IMAGE}
 
 ENV DEBIAN_FRONTEND=noninteractive \\
     TZ=Asia/Shanghai
+DOCKERFILE_HEADER
+
+    if [ "$USE_CN" = "true" ]; then
+        cat <<DOCKERFILE_APT
+
+# ---------- Configure APT Mirror Before Base Packages ----------
+RUN set -eux; \\
+    find /etc/apt -type f \( -name '*.list' -o -name '*.sources' \) -exec sed -i \\
+        -e 's|archive.ubuntu.com|${MIRROR_APT_SOURCE}|g' \\
+        -e 's|security.ubuntu.com|${MIRROR_APT_SOURCE}|g' \\
+        -e 's|ports.ubuntu.com|${MIRROR_APT_SOURCE}|g' \\
+        -e 's|deb.debian.org|${MIRROR_APT_SOURCE}|g' \\
+        -e 's|security.debian.org|${MIRROR_APT_SOURCE}|g' {} +
+DOCKERFILE_APT
+    fi
+
+    cat <<DOCKERFILE_BASE
 
 RUN set -eux; \\
     apt-get update -qq && \\
@@ -268,7 +327,7 @@ RUN set -eux; \\
 COPY . /opt/dev-env-setups
 WORKDIR /opt/dev-env-setups
 
-DOCKERFILE_HEADER
+DOCKERFILE_BASE
 
     if [ "$USE_CN" = "true" ]; then
         cat <<DOCKERFILE_CN
@@ -305,15 +364,49 @@ DOCKERFILE_CN
 ENV CODE_SERVER_VERSION=4.128.0
 
 # ---------- Install Modules ----------
-RUN bash setup.sh ${cn_flag} --only "${modules_str}"
+RUN bash setup.sh --strict ${cn_flag} --only "${modules_str}"
+
+# ---------- Stable Toolchain Links ----------
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+RUN set -eux; \\
+    if [ -s /root/.nvm/nvm.sh ]; then \\
+        set +u; source /root/.nvm/nvm.sh; nvm use default; set -u; \\
+        ln -sfn "\$(dirname "\$(command -v node)")" /usr/local/dev-env-node-bin; \\
+    fi; \\
+    if [ -x /root/.gvm/gos/go1.24.13/bin/go ]; then \\
+        ln -sfn /root/.gvm/gos/go1.24.13/bin /usr/local/dev-env-go-bin; \\
+    fi
 
 # ---------- Environment Setup ----------
-ENV PATH="/root/.local/bin:/root/.nvm/versions/node/\$(node --version 2>/dev/null || echo v22)/bin:/root/.cargo/bin:/root/.gvm/gos/go1.24.13/bin:/root/.sdkman/candidates/java/current/bin:/root/.rbenv/shims:/root/.rbenv/bin:/root/.phpbrew/bin:\$PATH"
+ENV NVM_DIR=/root/.nvm \\
+    SDKMAN_DIR=/root/.sdkman \\
+    GVM_ROOT=/root/.gvm \\
+    GOROOT=/root/.gvm/gos/go1.24.13 \\
+    GOPATH=/home/devuser/go \\
+    RUSTUP_HOME=/root/.rustup \\
+    CARGO_HOME=/root/.cargo \\
+    RBENV_ROOT=/root/.rbenv \\
+    LUAENV_ROOT=/root/.luaenv \\
+    PATH="/root/.local/bin:/usr/local/dev-env-node-bin:/root/.cargo/bin:/usr/local/dev-env-go-bin:/root/.sdkman/candidates/java/current/bin:/root/.rbenv/shims:/root/.rbenv/bin:/root/.luaenv/shims:/root/.luaenv/bin:/root/.phpbrew/bin:/root/.x-cmd.root/bin:\$PATH"
 
 # ---------- User Setup ----------
 RUN useradd -m -s /bin/bash -u 1000 devuser && \\
     echo "devuser ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/devuser && \\
-    chmod -R a+rX /root/.nvm /root/.local /root/.cargo /root/.gvm /root/.sdkman /root/.rustup /root/.rbenv /root/.luaenv 2>/dev/null || true && \\
+    for dir in .nvm .local .cargo .gvm .sdkman .rustup .rbenv .luaenv .phpbrew .x-cmd.root; do \\
+        if [ -e "/root/\${dir}" ]; then \\
+            chown -R devuser:devuser "/root/\${dir}"; \\
+            ln -sfn "/root/\${dir}" "/home/devuser/\${dir}"; \\
+            chown -h devuser:devuser "/home/devuser/\${dir}"; \\
+        fi; \\
+    done && \\
+    for file in .bashrc .profile; do \\
+        if [ -f "/root/\${file}" ]; then \\
+            cp "/root/\${file}" "/home/devuser/\${file}"; \\
+            chown devuser:devuser "/home/devuser/\${file}"; \\
+        fi; \\
+    done && \\
+    mkdir -p /home/devuser/go /workspace && \\
+    chown -R devuser:devuser /home/devuser/go /workspace && \\
     chmod 755 /root
 
 # ---------- Cleanup ----------

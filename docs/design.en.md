@@ -2,13 +2,23 @@
 
 ## Architecture Overview
 
-dev-env-setups is a one-command Linux development environment installer. `setup.sh` acts as the single entry point and drives per-module install functions.
+dev-env-setups installs Linux and Windows native development environments and generates a common Linux Docker development image. `setup.sh` drives the Linux/Bash modules; `setup.ps1` drives the Windows/PowerShell modules.
+
+## Windows Architecture
+
+- `setup.ps1` provides module selection, China mirrors, dry-run and Dockerfile generation options corresponding to the Bash entry point.
+- `windows/common.ps1` handles downloads, user environment variables, PATH, Scoop and error checks; `windows/mirrors.ps1` manages mirrors; `windows/modules.ps1` implements all 16 modules.
+- Module IDs remain consistent across platforms. Windows maps them to uv, nvm-windows, rustup, g, Scoop, hererocks and rig.
+- `~/.dev-env-setups/paths` records managed paths and `env.ps1` loads them by priority in new PowerShell sessions, preventing existing machine-level Go/Java/Perl installations from shadowing version managers.
+- In `-CN` mode, GitHub release files from Scoop manifests are downloaded through the prefix proxy into Scoop's cache. Scoop still verifies manifest hashes and installs the packages. Every package is checked for `current` afterwards because Scoop can return success after a failed download.
+- Windows `-Docker` calls the same `setup.sh --docker` through Git Bash, keeping container generation consistent across host platforms. `-Output` writes UTF-8 without BOM.
+- Generated images provide stable Node/Go paths and configure version-manager directories, shell initialization and write access for `devuser`.
 
 ## Core Design
 
 ### 1. Entry Script (`setup.sh`)
 
-`setup.sh` is the only script users need to run. It is responsible for:
+`setup.sh` is the Linux entry point. It is responsible for:
 
 - **Argument parsing**: handles `--only`, `--skip`, `--cn`, `--docker` and other CLI options.
 - **Module selection**: starts with `ALL_MODULES`, filters by `--only`, then removes modules listed in `--skip`.
@@ -118,7 +128,7 @@ Generates a self-contained Dockerfile:
 1. `FROM ${BASE_IMAGE}` specifies the base image.
 2. Installs base system dependencies.
 3. `COPY . /opt/dev-env-setups` copies the project.
-4. `RUN bash setup.sh --cn --only "module list"` installs modules inside the image.
+4. `RUN bash setup.sh --strict --cn --only "module list"` installs modules inside the image and verifies each version manager, runtime and package ecosystem. Any failure stops the build.
 5. `ENV PATH=...` sets environment variables.
 
 Users can customize the generated Dockerfile before `docker build`.

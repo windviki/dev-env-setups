@@ -1,6 +1,6 @@
 # dev-env-setups
 
-一键式 Linux 开发环境搭建脚本，面向中国大陆用户友好，自动配置国内镜像加速。
+一键式 Linux 与 Windows native 开发环境搭建工具，面向中国大陆用户友好，自动配置国内镜像加速，并生成统一的 Linux Docker 开发镜像。
 
 [English Documentation](README.md)
 
@@ -32,11 +32,50 @@
 docker build -t dev-env:latest .
 ```
 
+## Windows native 与 Linux Docker
+
+Windows 使用独立的 `setup.ps1` 和 PowerShell 模块实现，模块 ID 与 Linux 保持一致。需要 Windows 10/11、PowerShell 5.1+、Git 和 winget；Docker 模式使用 Docker Desktop 的 Linux 容器与 WSL2。
+
+```powershell
+# 安装全部 Windows native 模块
+powershell -ExecutionPolicy Bypass -File .\setup.ps1 -CN
+
+# 只安装核心语言运行时
+.\setup.ps1 -CN -Only base,uv,nvm,rustup,gvm,sdkman
+
+# 预览、跳过和生成 Linux Dockerfile
+.\setup.ps1 -DryRun -Only uv,nvm
+.\setup.ps1 -CN -Skip docker,code-server
+.\setup.ps1 -CN -Docker -BaseImage ubuntu:22.04 -Output Dockerfile
+docker build -t dev-env:latest .
+```
+
+`-Output` 直接写入无 BOM 的 UTF-8 Dockerfile，避免 Windows PowerShell 5.1 重定向产生 UTF-16 文件。安装完成后重新打开 PowerShell，`~/.dev-env-setups/env.ps1` 会加载所有受管 PATH。
+
+| 模块 ID | Windows native 实现 |
+|---------|---------------------|
+| `base` | Scoop、Git、压缩工具、MinGW、Make、CMake、Ninja |
+| `docker` | Docker Desktop、WSL2、Docker CLI/Compose |
+| `uv` | uv + Python 3.11 |
+| `nvm` | nvm-windows + Node.js LTS + TypeScript/Bun/Yarn/pnpm |
+| `rustup` | rustup + stable 工具链 + Cargo |
+| `gvm` | `g` 版本管理器 + Go 1.24.13 |
+| `sdkman` | Scoop Java bucket + Temurin LTS + Maven/Gradle，使用 `scoop reset` 切换 |
+| `code-server` | npm 安装 code-server + GitHub Copilot 扩展 |
+| `chsrc` | Scoop 安装 chsrc |
+| `xcmd` | x-cmd PowerShell/Git Bash 集成 |
+| `rbenv` | Scoop Ruby 多版本 + RubyGems/Bundler，使用 `scoop reset` 切换 |
+| `phpbrew` | Scoop PHP 多版本 + Composer，使用 `scoop reset` 切换 |
+| `luaenv` | hererocks + Lua 5.4 + LuaRocks |
+| `rig` | rig 用户模式 + 最新稳定 R |
+| `sqlite3` | Scoop SQLite |
+| `perl` | Scoop 多版本 Strawberry Perl + cpanm |
+
 ## 前置要求
 
-- **操作系统**：Ubuntu 22.04+ / Debian 11+ / CentOS 7+ / Fedora / Rocky Linux
-- **软件**：bash、curl、wget、git
-- **权限**：sudo 或 root
+- **Linux**：Ubuntu 22.04+ / Debian 11+ / CentOS 7+ / Fedora / Rocky Linux，需要 bash、curl、wget、git，以及 sudo 或 root。
+- **Windows native**：Windows 10/11、PowerShell 5.1+、Git、winget；安装 Docker Desktop、切换 nvm-windows 或补装 code-server 所需 MSVC/Spectre 组件时可能需要管理员授权。
+- **Docker**：Docker Desktop（Windows）或 Docker Engine（Linux），使用 Linux 容器。
 
 ## 包含模块
 
@@ -48,7 +87,7 @@ docker build -t dev-env:latest .
 | `nvm` | Node.js 环境 | nvm 版本管理器 + Node.js LTS + npm 全局包 |
 | `rustup` | Rust 环境 | rustup 工具链管理 + Rust stable |
 | `gvm` | Go 环境 | gvm 版本管理 + Go 1.24.13（二进制安装） |
-| `sdkman` | Java 环境 | sdkman JDK 管理 + Java 25.0.2-ms |
+| `sdkman` | Java 环境 | sdkman JDK 管理 + Java 25.0.4-tem |
 | `code-server` | Web IDE | code-server + GitHub Copilot 扩展 |
 | `chsrc` | 换源工具 | chsrc 全平台软件源切换工具 |
 | `xcmd` | Shell 工具 | x-cmd Shell 工具集合 |
@@ -68,6 +107,7 @@ docker build -t dev-env:latest .
 --docker              生成 Dockerfile 而非本地安装
 --base-image IMAGE    Docker 基础镜像（默认：ubuntu:22.04）
 --dry-run             仅预览操作，不实际安装
+--strict              任一模块失败时返回非零退出码（Docker 默认启用）
 -h, --help            显示帮助信息
 ```
 
@@ -92,7 +132,7 @@ docker build -t dev-env:latest .
 | `--cn-rubygems-source` | `MIRROR_RUBYGEMS_SOURCE` | `https://gems.ruby-china.com` | RubyGems 镜像 |
 | `--cn-php-source` | `MIRROR_PHP_SOURCE` | `https://mirrors.aliyun.com/php-src` | PHP 源码包镜像 |
 
-> 默认 GitHub 代理为公共第三方服务。你可以使用任意前缀式代理覆盖，或设置 `MIRROR_FOR_GITHUB=""` 直连 GitHub。
+> 默认 GitHub 代理为公共第三方服务。你可以使用任意前缀式代理覆盖，使用 `--cn-github-proxy direct`（PowerShell：`-CNGitHubProxy direct`）或设置 `MIRROR_FOR_GITHUB=""` 直连 GitHub。
 
 ## 镜像机制概述
 
@@ -107,7 +147,12 @@ docker build -t dev-env:latest .
 
 ```
 dev-env-setups/
-├── setup.sh                    # 一键安装主脚本
+├── setup.sh                    # Linux 一键安装与 Dockerfile 生成入口
+├── setup.ps1                   # Windows native / Dockerfile 生成入口
+├── windows/
+│   ├── common.ps1              # Windows 公共函数、PATH 与 Scoop
+│   ├── mirrors.ps1             # Windows 镜像配置
+│   └── modules.ps1             # Windows 16 个模块实现
 ├── lib/
 │   ├── common.sh               # 公共工具函数
 │   ├── modules.sh              # 模块安装逻辑
@@ -122,8 +167,12 @@ dev-env-setups/
 │   ├── handbook.md             # 手动安装手册（中文）
 │   └── handbook.en.md          # 手动安装手册（英文）
 ├── tests/
-│   ├── test_local.sh           # 本地单元测试（语法、参数、模块选择）
-│   ├── test_docker.sh          # Docker 环境集成测试
+│   ├── test_local.sh           # Linux/Bash 单元测试
+│   ├── test_windows.ps1        # Windows 单元测试
+│   ├── test_windows_native.ps1 # Windows native 集成测试
+│   ├── test_docker.sh          # Linux Docker 全模块集成测试
+│   ├── test_windows_docker.ps1 # Windows 到 Linux Docker 集成测试
+│   ├── verify_linux.sh         # 容器内严格验证
 │   ├── test_docker_timed.sh    # Docker 完整构建耗时测试
 │   └── analyze_build_log.py    # Docker 构建日志耗时分析
 ├── docker/
@@ -135,14 +184,25 @@ dev-env-setups/
 
 ## 测试
 
+```powershell
+# Windows 单元测试
+powershell -ExecutionPolicy Bypass -File tests/test_windows.ps1
+
+# Windows native 实际运行时与编译验证
+powershell -ExecutionPolicy Bypass -File tests/test_windows_native.ps1
+
+# Windows 生成、构建并验证完整 Linux 镜像
+powershell -ExecutionPolicy Bypass -File tests/test_windows_docker.ps1
+```
+
 ```bash
-# 单元测试（语法和结构检查）
+# Linux/Bash 单元测试（语法和结构检查）
 bash tests/test_local.sh
 
-# Docker 环境集成测试（构建镜像并验证所有模块）
+# Linux Docker 全模块集成测试（任一模块缺失即失败）
 bash tests/test_docker.sh
 
-# Docker 完整构建耗时测试（逐模块计时）
+# Docker 完整构建耗时测试
 bash tests/test_docker_timed.sh
 
 # 手动预览

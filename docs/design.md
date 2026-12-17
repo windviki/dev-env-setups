@@ -2,13 +2,23 @@
 
 ## 架构概述
 
-dev-env-setups 是一个 Linux 开发环境一键部署工具。核心由 `setup.sh` 作为统一入口，驱动各模块安装函数完成开发工具链部署。
+dev-env-setups 支持 Linux、Windows native 开发环境部署，并生成统一的 Linux Docker 开发镜像。`setup.sh` 驱动 Linux/Bash 模块，`setup.ps1` 驱动 Windows/PowerShell 模块。
+
+## Windows 架构
+
+- `setup.ps1` 提供与 Bash 对应的模块选择、国内镜像、干运行和 Dockerfile 生成参数。
+- `windows/common.ps1` 负责下载、用户环境变量、PATH、Scoop 和错误检查；`windows/mirrors.ps1` 管理镜像；`windows/modules.ps1` 实现 16 个模块。
+- 模块 ID 跨平台保持一致，Windows 内部映射到 uv、nvm-windows、rustup、g、Scoop、hererocks 和 rig。
+- `~/.dev-env-setups/paths` 记录受管路径，`env.ps1` 在新 PowerShell 会话中按优先级加载，避免已有机器级 Go/Java/Perl 覆盖版本管理器。
+- `-CN` 下，Scoop 清单中的 GitHub release 文件先经前缀代理下载到 Scoop 缓存，再由 Scoop 校验清单哈希并安装。每个 Scoop 包安装后检查 `current`，防止上游错误返回成功码。
+- Windows `-Docker` 通过 Git Bash 调用同一个 `setup.sh --docker`，因此 Windows 与 Linux 生成相同的容器安装流程。`-Output` 使用无 BOM UTF-8。
+- 生成的镜像固定 Node/Go 路径，并为 `devuser` 配置版本管理器目录、shell 初始化和写权限。
 
 ## 核心设计
 
 ### 1. 入口脚本 (setup.sh)
 
-`setup.sh` 是唯用户需要操作的脚本。它负责：
+`setup.sh` 是 Linux 用户操作的入口。它负责：
 
 - **参数解析**: 处理 `--only`、`--skip`、`--cn`、`--docker` 等命令行选项
 - **模块算法**: 读入 ALL_MODULES，用 `--only` 过滤，再用 `--skip` 过滤
@@ -112,7 +122,7 @@ registry = "https://rsproxy.cn/crates.io-index"
 1. `FROM ${BASE_IMAGE}` 指定基础镜像
 2. 安装系统基础依赖
 3. `COPY . /opt/dev-env-setups` 复制整个项目
-4. `RUN bash setup.sh --cn --only "模块列表"` 在容器内执行安装
+4. `RUN bash setup.sh --strict --cn --only "模块列表"` 在容器内执行安装，并逐模块验证版本管理器、运行时和包生态；失败会终止构建。
 5. `ENV PATH=...` 设置环境变量
 
 用户收到 Dockerfile 后可以自定义修改，然后 `docker build`。

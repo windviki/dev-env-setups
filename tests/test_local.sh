@@ -63,6 +63,8 @@ run_test "default github proxy" "ghfast.top" bash -c 'source lib/mirrors.sh && e
 run_test "default pypi index" "tuna.tsinghua" bash -c 'source lib/mirrors.sh && echo $MIRROR_PYPI_INDEX'
 DOCKERFILE_CN=$(bash setup.sh --cn --docker --only base)
 run_test "dockerfile contains mirror env" "MIRROR_FOR_GITHUB" echo "$DOCKERFILE_CN"
+run_test "dockerfile uses strict verification" "strict" bash setup.sh --docker --only uv
+run_test "direct github mode" "MIRROR_FOR_GITHUB= " bash setup.sh --cn --cn-github-proxy direct --docker --only uv
 
 # Test 5: Module selection
 echo ""

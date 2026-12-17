@@ -76,7 +76,7 @@
 #                        Default: https://mirrors.aliyun.com/php-src
 #       Mechanism: phpbrew 编译参数 --old-src-url
 
-MIRROR_FOR_GITHUB="${MIRROR_FOR_GITHUB:-https://ghfast.top}"
+MIRROR_FOR_GITHUB="${MIRROR_FOR_GITHUB-https://ghfast.top}"
 MIRROR_APT_SOURCE="${MIRROR_APT_SOURCE:-mirrors.ustc.edu.cn}"
 MIRROR_DOCKER="${MIRROR_DOCKER:-Aliyun}"
 MIRROR_PYPI_INDEX="${MIRROR_PYPI_INDEX:-https://pypi.tuna.tsinghua.edu.cn/simple}"

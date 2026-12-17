@@ -268,8 +268,8 @@ curl -s "https://get.sdkman.io" > /tmp/install_sdkman.sh
 ```bash
 sdk version
 sdk ls java
-sdk install java 25.0.2-ms
-sdk default java 25.0.2-ms
+sdk install java 25.0.4-tem
+sdk default java 25.0.4-tem
 ```
 
 ## code-server

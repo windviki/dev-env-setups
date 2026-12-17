@@ -1,6 +1,6 @@
 # dev-env-setups
 
-One-command development environment setup for Linux, designed to be China-mainland friendly with automatic mirror configuration.
+One-command Linux and Windows native development environment setup, designed to be China-mainland friendly with automatic mirror configuration and a common Linux Docker development image.
 
 [中文文档](README.zh-CN.md)
 
@@ -32,11 +32,50 @@ One-command development environment setup for Linux, designed to be China-mainla
 docker build -t dev-env:latest .
 ```
 
+## Windows Native and Linux Docker
+
+Windows has a separate `setup.ps1` and PowerShell module implementation while retaining the Linux module IDs. It requires Windows 10/11, PowerShell 5.1+, Git and winget. Docker mode uses Docker Desktop Linux containers with WSL2.
+
+```powershell
+# Install all Windows native modules
+powershell -ExecutionPolicy Bypass -File .\setup.ps1 -CN
+
+# Install core language runtimes only
+.\setup.ps1 -CN -Only base,uv,nvm,rustup,gvm,sdkman
+
+# Preview, skip modules, and generate the Linux Dockerfile
+.\setup.ps1 -DryRun -Only uv,nvm
+.\setup.ps1 -CN -Skip docker,code-server
+.\setup.ps1 -CN -Docker -BaseImage ubuntu:22.04 -Output Dockerfile
+docker build -t dev-env:latest .
+```
+
+`-Output` writes UTF-8 without BOM, avoiding the UTF-16 files produced by Windows PowerShell 5.1 redirection. Reopen PowerShell after installation; `~/.dev-env-setups/env.ps1` loads all managed PATH entries.
+
+| Module ID | Windows native implementation |
+|-----------|--------------------------------|
+| `base` | Scoop, Git, archive tools, MinGW, Make, CMake, Ninja |
+| `docker` | Docker Desktop, WSL2, Docker CLI/Compose |
+| `uv` | uv + Python 3.11 |
+| `nvm` | nvm-windows + Node.js LTS + TypeScript/Bun/Yarn/pnpm |
+| `rustup` | rustup + stable toolchain + Cargo |
+| `gvm` | `g` version manager + Go 1.24.13 |
+| `sdkman` | Scoop Java bucket + Temurin LTS + Maven/Gradle; switch with `scoop reset` |
+| `code-server` | code-server through npm + GitHub Copilot extension |
+| `chsrc` | chsrc through Scoop |
+| `xcmd` | x-cmd PowerShell/Git Bash integration |
+| `rbenv` | Scoop Ruby versions + RubyGems/Bundler; switch with `scoop reset` |
+| `phpbrew` | Scoop PHP versions + Composer; switch with `scoop reset` |
+| `luaenv` | hererocks + Lua 5.4 + LuaRocks |
+| `rig` | rig user mode + latest stable R |
+| `sqlite3` | SQLite through Scoop |
+| `perl` | Scoop Strawberry Perl versions + cpanm |
+
 ## Requirements
 
-- **OS**: Ubuntu 22.04+ / Debian 11+ / CentOS 7+ / Fedora / Rocky Linux
-- **Software**: bash, curl, wget, git
-- **Permissions**: sudo or root
+- **Linux**: Ubuntu 22.04+ / Debian 11+ / CentOS 7+ / Fedora / Rocky Linux, with bash, curl, wget, git and sudo or root.
+- **Windows native**: Windows 10/11, PowerShell 5.1+, Git and winget. Docker Desktop installation, nvm-windows switching, or code-server MSVC/Spectre component setup may request administrator approval.
+- **Docker**: Docker Desktop on Windows or Docker Engine on Linux, using Linux containers.
 
 ## Modules
 
@@ -48,7 +87,7 @@ docker build -t dev-env:latest .
 | `nvm` | Node.js environment | nvm version manager + Node.js LTS + global npm packages |
 | `rustup` | Rust environment | rustup toolchain manager + Rust stable |
 | `gvm` | Go environment | gvm version manager + Go 1.24.13 (binary) |
-| `sdkman` | Java environment | sdkman JDK manager + Java 25.0.2-ms |
+| `sdkman` | Java environment | sdkman JDK manager + Java 25.0.4-tem |
 | `code-server` | Web IDE | code-server + GitHub Copilot extension |
 | `chsrc` | Mirror switcher | chsrc software source switcher |
 | `xcmd` | Shell tools | x-cmd shell tool collection |
@@ -68,6 +107,7 @@ docker build -t dev-env:latest .
 --docker              Generate a Dockerfile instead of installing locally
 --base-image IMAGE    Docker base image (default: ubuntu:22.04)
 --dry-run             Preview operations without installing
+--strict              Return nonzero if any module fails (default for Docker builds)
 -h, --help            Show help
 ```
 
@@ -92,7 +132,7 @@ All mirrors can be overridden via command-line options or environment variables.
 | `--cn-rubygems-source` | `MIRROR_RUBYGEMS_SOURCE` | `https://gems.ruby-china.com` | RubyGems source |
 | `--cn-php-source` | `MIRROR_PHP_SOURCE` | `https://mirrors.aliyun.com/php-src` | PHP source tarballs |
 
-> The default GitHub proxy is a public third-party service. You can override it with any prefix-style proxy, or set `MIRROR_FOR_GITHUB=""` to access GitHub directly.
+> The default GitHub proxy is a public third-party service. Override it with any prefix-style proxy, use `--cn-github-proxy direct` (PowerShell: `-CNGitHubProxy direct`), or set `MIRROR_FOR_GITHUB=""` to access GitHub directly.
 
 ## Mirror Mechanisms
 
@@ -107,7 +147,12 @@ See [docs/design.md](docs/design.md) for details.
 
 ```
 dev-env-setups/
-├── setup.sh                    # Main one-command installer
+├── setup.sh                    # Linux installer and Dockerfile generator
+├── setup.ps1                   # Windows native / Dockerfile generation entry point
+├── windows/
+│   ├── common.ps1              # Windows utilities, PATH and Scoop integration
+│   ├── mirrors.ps1             # Windows mirror configuration
+│   └── modules.ps1             # All 16 Windows module implementations
 ├── lib/
 │   ├── common.sh               # Shared utility functions
 │   ├── modules.sh              # Module install logic
@@ -122,8 +167,12 @@ dev-env-setups/
 │   ├── handbook.md             # Manual installation handbook (Chinese)
 │   └── handbook.en.md          # Manual installation handbook (English)
 ├── tests/
-│   ├── test_local.sh           # Local unit tests (syntax, args, modules)
-│   ├── test_docker.sh          # Docker integration test
+│   ├── test_local.sh           # Linux/Bash unit tests
+│   ├── test_windows.ps1        # Windows unit tests
+│   ├── test_windows_native.ps1 # Windows native integration tests
+│   ├── test_docker.sh          # Linux Docker full-module integration tests
+│   ├── test_windows_docker.ps1 # Windows-to-Linux Docker integration tests
+│   ├── verify_linux.sh         # Strict in-container verification
 │   ├── test_docker_timed.sh    # Timed full Docker build test
 │   └── analyze_build_log.py    # Docker build log timing analyzer
 ├── docker/
@@ -135,11 +184,22 @@ dev-env-setups/
 
 ## Testing
 
+```powershell
+# Windows unit tests
+powershell -ExecutionPolicy Bypass -File tests/test_windows.ps1
+
+# Real Windows native runtime and compilation checks
+powershell -ExecutionPolicy Bypass -File tests/test_windows_native.ps1
+
+# Generate, build and verify the full Linux image from Windows
+powershell -ExecutionPolicy Bypass -File tests/test_windows_docker.ps1
+```
+
 ```bash
-# Unit tests (syntax and structure checks)
+# Linux/Bash unit tests (syntax and structure checks)
 bash tests/test_local.sh
 
-# Docker integration test (builds an image and verifies all modules)
+# Linux Docker integration test; any missing module fails the run
 bash tests/test_docker.sh
 
 # Timed full Docker build with per-module timing

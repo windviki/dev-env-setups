@@ -51,6 +51,36 @@ git clone <repo-url> && cd dev-env-setups
 ./setup.sh --cn --only base,uv,nvm --dry-run
 ```
 
+## Windows Native Usage
+
+```powershell
+# Full installation; use Bypass for the initial run. Windows PowerShell 5.1+ is supported.
+powershell -ExecutionPolicy Bypass -File .\setup.ps1 -CN
+
+# Selective installation and preview
+.\setup.ps1 -CN -Only base,uv,nvm,rustup,gvm,sdkman
+.\setup.ps1 -CN -Skip docker,code-server
+.\setup.ps1 -DryRun -Only uv,nvm
+```
+
+Reopen PowerShell afterwards. `~/.dev-env-setups/env.ps1` loads managed PATH entries so existing machine-level runtimes do not shadow the version managers.
+
+Windows retains the original module IDs while using native implementations: uv for Python, nvm-windows for Node.js, `g` for Go, Scoop versions and `scoop reset` for Ruby/PHP/Java, hererocks for Lua, rig user mode for R, and Scoop for Perl.
+
+```powershell
+# Version management examples
+nvm install 24; nvm list; nvm use <installed-24.x.x>
+g ls-remote stable; g install 1.24.13; g use 1.24.13
+rustup toolchain install stable; rustup default stable
+scoop reset ruby
+scoop reset php
+scoop reset temurin-lts-jdk
+rig add release; rig default release
+scoop reset perl
+```
+
+The Windows `base` module provides MinGW, Make, CMake and Ninja. The `sdkman` module also installs Maven and Gradle. Package ecosystems include npm, Cargo, Go modules, RubyGems/Bundler, Composer, LuaRocks, R packages and cpanm.
+
 ## Docker Image Build
 
 ### Generate a Dockerfile
@@ -65,6 +95,15 @@ git clone <repo-url> && cd dev-env-setups
 # Minimal image with Python + Node.js only
 ./setup.sh --cn --docker --only base,uv,nvm > Dockerfile
 ```
+
+### Generate from a Windows Host
+
+```powershell
+# Reuse the same Linux Dockerfile generator through Git Bash
+.\setup.ps1 -CN -Docker -BaseImage ubuntu:22.04 -Output Dockerfile
+```
+
+`-Output` is recommended with Windows PowerShell 5.1 because it writes UTF-8 without BOM.
 
 ### Build the Image
 
@@ -124,7 +163,7 @@ Installs the gvm Go version manager and Go 1.24.13 in binary mode.
 
 ### sdkman - Java Environment
 
-Installs the sdkman JDK manager and Java 25.0.2-ms.
+Installs the sdkman JDK manager and Java 25.0.4-tem.
 
 **Requires**: base (unzip, zip, curl)  
 **Time**: ~2 min  
