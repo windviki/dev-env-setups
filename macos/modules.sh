@@ -102,11 +102,12 @@ install_docker_macos() {
         log_info "检测到本机已安装 OrbStack（将完整保留，并通过独立 docker context 与 Colima 共存）"
     fi
 
-    # Install / upgrade open-source MIT-licensed Colima + Docker CLI + Compose + Buildx
+    # Install / upgrade open-source MIT-licensed Colima + Docker CLI + Compose + Buildx + Keychain helper
     macos_brew_ensure "colima" "true"
     macos_brew_ensure "docker" "true"
     macos_brew_ensure "docker-compose" "true"
     macos_brew_ensure "docker-buildx" "true"
+    macos_brew_ensure "docker-credential-helper" "true"
 
     # Wire Docker CLI plugins so `docker compose` and `docker buildx` work out of the box
     local brew_prefix

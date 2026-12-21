@@ -306,6 +306,8 @@ local_install() {
 
     if is_macos; then
         if [ "$DRY_RUN" != "true" ]; then
+            [ "$USE_CN" = "true" ] && macos_apply_homebrew_mirrors
+            macos_repair_brew_linkage
             echo ""
             log_info "受管环境已写入 ~/.dev-env-setups/env.sh，并接入 ~/.zprofile / ~/.zshrc / ~/.bash_profile / ~/.bashrc"
             log_info "重新打开终端或执行 'source ~/.dev-env-setups/env.sh' 立即生效"
