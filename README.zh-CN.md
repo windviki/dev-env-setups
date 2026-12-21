@@ -1,13 +1,14 @@
 # dev-env-setups
 
-一键式 Linux 与 Windows native 开发环境搭建工具，面向中国大陆用户友好，自动配置国内镜像加速，并生成统一的 Linux Docker 开发镜像。
+一键式 Linux、macOS 与 Windows native 开发环境搭建工具，面向中国大陆用户友好，自动配置国内镜像加速，并生成统一的 Linux Docker 开发镜像。
 
 [English Documentation](README.md)
 
 ## 功能特性
 
-- **一条命令**安装 16 个开发模块：Python、Node.js、Rust、Go、Java、Ruby、PHP、Lua、R、SQLite、Perl、Docker、code-server 等。
-- **国内镜像支持**（`--cn`），提供 14 项可配置镜像：GitHub、APT、PyPI、npm、Rust、Go、RubyGems、PHP 等。
+- **一条命令**跨 Linux、macOS、Windows 安装 16 个开发模块：Python、Node.js、Rust、Go、Java、Ruby、PHP、Lua、R、SQLite、Perl、Docker、code-server 等。
+- **国内镜像支持**（`--cn`），自动配置 GitHub 代理（含失效节点自动回退）、APT/Homebrew、PyPI、npm、Rust、Go、RubyGems、Composer、CRAN、CPAN 等国内源。
+- **macOS 原生适配**：自动识别 Apple Silicon / Intel；新机自动通过国内镜像安装 Homebrew，已有环境安全跳过或升级；采用 MIT 开源非商用 **Colima**（Apple Virtualization `vz` + VirtioFS + Rosetta 2）作为 Docker 引擎，与既有 OrbStack 通过 `docker context` 无缝共存。
 - 支持**本地安装模式**和 **Dockerfile 生成模式**（`--docker`）。
 - 通过 `--only` / `--skip` 灵活选择模块。
 - 附带 GitHub 代理测速工具（`lib/proxy-test.sh`）。
@@ -31,6 +32,45 @@
 ./setup.sh --cn --docker > Dockerfile
 docker build -t dev-env:latest .
 ```
+
+## macOS 原生适配
+
+macOS 复用统一的 `./setup.sh` 入口，自动检测 Darwin 并加载 `macos/` 下的原生模块实现，保留全部 16 个模块 ID，同时 `--docker` 模式依然生成相同的 Linux Dockerfile。
+
+```bash
+# 安装全部 macOS 原生模块（自动配置国内镜像，新机自动安装 Homebrew，已有环境安全跳过/升级）
+./setup.sh --cn
+
+# 严格模式（任一模块失败即返回非零退出码）
+./setup.sh --cn --strict
+
+# 只安装核心语言与非商用 Docker (Colima)
+./setup.sh --cn --only base,docker,uv,nvm,rustup,gvm,sdkman
+
+# 预览将执行的 macOS 模块
+./setup.sh --dry-run --cn
+```
+
+安装完成后重新打开终端（或执行 `source ~/.dev-env-setups/env.sh`），`~/.dev-env-setups/env.sh` 会接入 `~/.zprofile`、`~/.zshrc`、`~/.bash_profile` 与 `~/.bashrc`，确保版本管理器优先于系统 `/usr/bin` 与 Homebrew 原始二进制（包括在 macOS `path_helper` 运行后的全新登录 Shell 中）。
+
+| 模块 ID | macOS 原生实现 |
+|---------|----------------|
+| `base` | Xcode CLT 检测、新机国内镜像安装 Homebrew、基础编译与 CLI 工具、国内镜像配置 |
+| `docker` | **Colima**（MIT 开源非商用，Apple `vz` + VirtioFS + Rosetta 2）+ Docker CLI / Compose / Buildx；保留已有 OrbStack 并通过 `docker context` 共存 |
+| `uv` | Homebrew `uv` + 受管 Python 3.11 / 3.13 + 清华 PyPI 镜像 |
+| `nvm` | `nvm` + Node.js 24 LTS + TypeScript / Bun / Yarn / pnpm + npmmirror 镜像 |
+| `rustup` | `rustup` + `stable` 工具链 + Cargo 稀疏国内镜像（自动保留既有自定义配置） |
+| `gvm` | `gvm` + 自动解析最新稳定版 Go（阿里云二进制镜像 + `goproxy.cn`） |
+| `sdkman` | 通过内置 `/bin/zsh` 驱动 SDKMAN + 最新 Temurin LTS JDK + Maven + Gradle |
+| `code-server` | Homebrew 预编译 `code-server` + GitHub Copilot 扩展 |
+| `chsrc` | Homebrew `chsrc`（已安装则安全跳过/升级） |
+| `xcmd` | `x-cmd` Shell 工具集（已安装则安全跳过） |
+| `rbenv` | Homebrew `rbenv` + `ruby-build` + 最新稳定版 Ruby + Bundler + 清华 RubyGems 镜像 |
+| `phpbrew` | Homebrew 最新稳定版 PHP + Composer（阿里云镜像）+ `phpbrew` 版本管理器 |
+| `luaenv` | `luaenv` + `lua-build` + Lua 5.4.x + LuaRocks |
+| `rig` | Homebrew `r-rig` 版本管理器 + 最新稳定版 R + 清华 CRAN 镜像（免密 sudo 时通过 `rig add release`，否则自动使用 Homebrew 预编译 R） |
+| `sqlite3` | Homebrew 最新版 `sqlite`（keg-only 前置 PATH 覆盖 macOS 旧版） |
+| `perl` | Homebrew 最新版 Perl + `cpanm`（清华 CPAN 镜像）+ `plenv` / `perl-build` |
 
 ## Windows native 与 Linux Docker
 
@@ -74,8 +114,9 @@ docker build -t dev-env:latest .
 ## 前置要求
 
 - **Linux**：Ubuntu 22.04+ / Debian 11+ / CentOS 7+ / Fedora / Rocky Linux，需要 bash、curl、wget、git，以及 sudo 或 root。
+- **macOS**：macOS 13+（Apple Silicon 或 Intel），需要 Xcode Command Line Tools；新机器由 `base` 模块自动通过国内镜像安装 Homebrew，无需预装。
 - **Windows native**：Windows 10/11、PowerShell 5.1+、Git、winget；安装 Docker Desktop、切换 nvm-windows 或补装 code-server 所需 MSVC/Spectre 组件时可能需要管理员授权。
-- **Docker**：Docker Desktop（Windows）或 Docker Engine（Linux），使用 Linux 容器。
+- **Docker**：Colima（macOS，MIT 开源非商用）、Docker Desktop（Windows）或 Docker Engine（Linux），使用 Linux 容器。
 
 ## 包含模块
 
@@ -131,6 +172,9 @@ docker build -t dev-env:latest .
 | `--cn-ruby-build-mirror` | `MIRROR_RUBY_BUILD` | `https://mirrors.aliyun.com/ruby` | Ruby 源码包镜像 |
 | `--cn-rubygems-source` | `MIRROR_RUBYGEMS_SOURCE` | `https://gems.ruby-china.com` | RubyGems 镜像 |
 | `--cn-php-source` | `MIRROR_PHP_SOURCE` | `https://mirrors.aliyun.com/php-src` | PHP 源码包镜像 |
+| `--cn-brew-mirror` | `MIRROR_HOMEBREW_BASE` | `https://mirrors.tuna.tsinghua.edu.cn` | Homebrew 镜像基址（macOS） |
+| `--cn-cran-mirror` | `MIRROR_CRAN` | `https://mirrors.tuna.tsinghua.edu.cn/CRAN/` | R CRAN 镜像（macOS） |
+| `--cn-cpan-mirror` | `MIRROR_CPAN` | `https://mirrors.tuna.tsinghua.edu.cn/CPAN/` | Perl CPAN 镜像（macOS） |
 
 > 默认 GitHub 代理为公共第三方服务。你可以使用任意前缀式代理覆盖，使用 `--cn-github-proxy direct`（PowerShell：`-CNGitHubProxy direct`）或设置 `MIRROR_FOR_GITHUB=""` 直连 GitHub。
 
@@ -147,8 +191,12 @@ docker build -t dev-env:latest .
 
 ```
 dev-env-setups/
-├── setup.sh                    # Linux 一键安装与 Dockerfile 生成入口
+├── setup.sh                    # Linux / macOS 一键安装与 Dockerfile 生成入口
 ├── setup.ps1                   # Windows native / Dockerfile 生成入口
+├── macos/
+│   ├── common.sh               # macOS 公共函数、Homebrew 与受管 env.sh
+│   ├── mirrors.sh              # macOS 国内镜像配置与 GitHub 代理自动回退
+│   └── modules.sh              # macOS 16 个原生模块实现与校验
 ├── windows/
 │   ├── common.ps1              # Windows 公共函数、PATH 与 Scoop
 │   ├── mirrors.ps1             # Windows 镜像配置
@@ -168,6 +216,8 @@ dev-env-setups/
 │   └── handbook.en.md          # 手动安装手册（英文）
 ├── tests/
 │   ├── test_local.sh           # Linux/Bash 单元测试
+│   ├── test_macos.sh           # macOS 单元测试（Bash 3.2 语法、镜像与幂等性）
+│   ├── test_macos_native.sh    # macOS native 全模块端到端集成测试
 │   ├── test_windows.ps1        # Windows 单元测试
 │   ├── test_windows_native.ps1 # Windows native 集成测试
 │   ├── test_docker.sh          # Linux Docker 全模块集成测试
@@ -196,8 +246,12 @@ powershell -ExecutionPolicy Bypass -File tests/test_windows_docker.ps1
 ```
 
 ```bash
-# Linux/Bash 单元测试（语法和结构检查）
+# Linux/macOS 单元测试（语法和结构检查）
 bash tests/test_local.sh
+
+# macOS 专项单元测试与端到端原生集成测试
+bash tests/test_macos.sh
+bash tests/test_macos_native.sh
 
 # Linux Docker 全模块集成测试（任一模块缺失即失败）
 bash tests/test_docker.sh

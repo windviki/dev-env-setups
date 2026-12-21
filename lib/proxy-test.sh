@@ -17,19 +17,30 @@ DEFAULT_GITHUB_PROXY="https://ghfast.top"
 KNOWN_PROXIES=(
     "https://ghfast.top"
     "https://gh-proxy.com"
+    "https://ghproxy.net"
     "https://gh.llkk.cc"
     "https://gh.ddlc.top"
 )
+
+now_ms() {
+    if command -v python3 >/dev/null 2>&1; then
+        python3 -c 'import time; print(int(time.time() * 1000))'
+    elif command -v perl >/dev/null 2>&1; then
+        perl -MTime::HiRes=time -e 'printf "%d\n", time() * 1000'
+    else
+        echo $(( $(date +%s) * 1000 ))
+    fi
+}
 
 test_proxy_speed() {
     local proxy="$1"
     local test_url="${proxy}/https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.4/install.sh"
     local start_time end_time elapsed
 
-    start_time=$(date +%s%N)
+    start_time=$(now_ms)
     if curl -fsSL --connect-timeout 5 --max-time 10 -o /dev/null "$test_url" 2>/dev/null; then
-        end_time=$(date +%s%N)
-        elapsed=$(( (end_time - start_time) / 1000000 ))
+        end_time=$(now_ms)
+        elapsed=$(( end_time - start_time ))
         echo "$elapsed"
         return 0
     else

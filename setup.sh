@@ -8,6 +8,12 @@ source "${SCRIPT_DIR}/lib/common.sh"
 source "${SCRIPT_DIR}/lib/mirrors.sh"
 source "${SCRIPT_DIR}/lib/modules.sh"
 
+if is_macos; then
+    source "${SCRIPT_DIR}/macos/common.sh"
+    source "${SCRIPT_DIR}/macos/mirrors.sh"
+    source "${SCRIPT_DIR}/macos/modules.sh"
+fi
+
 VERSION="1.0.0"
 BASE_IMAGE="${BASE_IMAGE:-ubuntu:22.04}"
 USE_CN="false"
@@ -41,6 +47,12 @@ dev-env-setups v${VERSION} - 一键开发环境搭建脚本
   --cn-cargo-registry NAME     覆盖 Cargo 镜像（默认: ${MIRROR_CARGO_REGISTRY}）
   --cn-go-proxy URL            覆盖 Go 代理（默认: ${MIRROR_GO_PROXY}）
   --cn-go-binary URL           覆盖 Go 二进制下载（默认: ${MIRROR_GO_BINARY}）
+  --cn-ruby-build-mirror URL   覆盖 Ruby 源码镜像（默认: ${MIRROR_RUBY_BUILD}）
+  --cn-rubygems-source URL     覆盖 RubyGems 镜像（默认: ${MIRROR_RUBYGEMS_SOURCE}）
+  --cn-php-source URL          覆盖 PHP 源码镜像（默认: ${MIRROR_PHP_SOURCE}）
+  --cn-brew-mirror URL         覆盖 Homebrew 镜像基址（macOS，默认: ${MIRROR_HOMEBREW_BASE:-https://mirrors.tuna.tsinghua.edu.cn}）
+  --cn-cran-mirror URL         覆盖 R CRAN 镜像（macOS，默认: ${MIRROR_CRAN:-https://mirrors.tuna.tsinghua.edu.cn/CRAN/}）
+  --cn-cpan-mirror URL         覆盖 Perl CPAN 镜像（macOS，默认: ${MIRROR_CPAN:-https://mirrors.tuna.tsinghua.edu.cn/CPAN/}）
 
 安装模式:
   --docker              生成 Dockerfile 而非本地安装
@@ -105,6 +117,20 @@ parse_args() {
                 MIRROR_GO_PROXY="$2"; shift ;;
             --cn-go-binary)
                 MIRROR_GO_BINARY="$2"; shift ;;
+            --cn-ruby-build-mirror)
+                MIRROR_RUBY_BUILD="$2"; shift ;;
+            --cn-rubygems-source)
+                MIRROR_RUBYGEMS_SOURCE="$2"; shift ;;
+            --cn-php-source)
+                MIRROR_PHP_SOURCE="$2"; shift ;;
+            --cn-brew-mirror)
+                MIRROR_HOMEBREW_BASE="$2"
+                MIRROR_HOMEBREW_EXPLICIT="true"
+                shift ;;
+            --cn-cran-mirror)
+                MIRROR_CRAN="$2"; shift ;;
+            --cn-cpan-mirror)
+                MIRROR_CPAN="$2"; shift ;;
             --docker)
                 GENERATE_DOCKERFILE="true" ;;
             --base-image)
@@ -224,7 +250,7 @@ local_install() {
     echo "╚══════════════════════════════════════════════╝"
     echo -e "${PLAIN}"
 
-    log_info "操作系统: $(detect_os) $(detect_os_version)"
+    log_info "操作系统: $(detect_os) $(detect_os_version) ($(uname -m))"
     log_info "安装模块: ${modules[*]}"
     if [ "$USE_CN" = "true" ]; then
         log_info "网络模式: 中国大陆（镜像加速）"
@@ -234,6 +260,8 @@ local_install() {
     echo ""
 
     mkdir -p "$INSTALL_TMPDIR"
+    export DEV_ENV_PROXY_CACHE="${INSTALL_TMPDIR}/active_github_proxy.$$"
+    rm -f "$DEV_ENV_PROXY_CACHE"
 
     for module in "${modules[@]}"; do
         echo ""
@@ -242,11 +270,22 @@ local_install() {
         echo ""
 
         if [ "$DRY_RUN" = "true" ]; then
-            log_info "[DRY-RUN] 将执行: install_${module}"
+            if is_macos; then
+                log_info "[DRY-RUN] 将执行: install_${module}_macos"
+            else
+                log_info "[DRY-RUN] 将执行: install_${module}"
+            fi
         else
-            if ! run_install "$module" "$USE_CN" || ! verify_module "$module"; then
-                failed_modules+=("$module")
-                log_error "模块 $module 安装或验证失败，继续安装后续模块..."
+            if is_macos; then
+                if ! run_install_macos "$module" "$USE_CN" || ! verify_module_macos "$module"; then
+                    failed_modules+=("$module")
+                    log_error "模块 $module 安装或验证失败，继续安装后续模块..."
+                fi
+            else
+                if ! run_install "$module" "$USE_CN" || ! verify_module "$module"; then
+                    failed_modules+=("$module")
+                    log_error "模块 $module 安装或验证失败，继续安装后续模块..."
+                fi
             fi
         fi
     done
@@ -265,7 +304,14 @@ local_install() {
         echo -e "${PLAIN}"
     fi
 
-    if [ "$USE_CN" = "true" ]; then
+    if is_macos; then
+        if [ "$DRY_RUN" != "true" ]; then
+            echo ""
+            log_info "受管环境已写入 ~/.dev-env-setups/env.sh，并接入 ~/.zprofile / ~/.zshrc / ~/.bash_profile / ~/.bashrc"
+            log_info "重新打开终端或执行 'source ~/.dev-env-setups/env.sh' 立即生效"
+            echo ""
+        fi
+    elif [ "$USE_CN" = "true" ]; then
         echo ""
         log_info "镜像环境变量已写入 ~/.bashrc 和 ~/.profile"
         echo ""

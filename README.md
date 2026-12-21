@@ -1,13 +1,14 @@
 # dev-env-setups
 
-One-command Linux and Windows native development environment setup, designed to be China-mainland friendly with automatic mirror configuration and a common Linux Docker development image.
+One-command Linux, macOS, and Windows native development environment setup, designed to be China-mainland friendly with automatic mirror configuration and a common Linux Docker development image.
 
 [中文文档](README.zh-CN.md)
 
 ## Features
 
-- **One command** installs 16 development modules: Python, Node.js, Rust, Go, Java, Ruby, PHP, Lua, R, SQLite, Perl, Docker, code-server, and more.
-- **China mirror support** (`--cn`) with 14 configurable mirrors for GitHub, APT, PyPI, npm, Rust, Go, RubyGems, PHP, etc.
+- **One command** installs 16 development modules across Linux, macOS, and Windows: Python, Node.js, Rust, Go, Java, Ruby, PHP, Lua, R, SQLite, Perl, Docker, code-server, and more.
+- **China mirror support** (`--cn`) with automatic fallback for GitHub proxies and mirrors for APT/Homebrew, PyPI, npm, Rust, Go, RubyGems, Composer, CRAN, and CPAN.
+- **macOS native support**: auto-detects Apple Silicon / Intel, installs Homebrew via China mirrors on fresh Macs, upgrades or safely skips existing tools, and installs **Colima** (MIT open-source non-commercial Docker runtime with Apple Virtualization `vz` + VirtioFS + Rosetta 2) coexisting cleanly with OrbStack via `docker context`.
 - **Local install mode** or **Dockerfile generation mode** (`--docker`).
 - **Flexible module selection** with `--only` / `--skip`.
 - **Proxy speed detection** helper (`lib/proxy-test.sh`).
@@ -31,6 +32,45 @@ One-command Linux and Windows native development environment setup, designed to 
 ./setup.sh --cn --docker > Dockerfile
 docker build -t dev-env:latest .
 ```
+
+## macOS Native Support
+
+macOS reuses the unified `./setup.sh` entry point, automatically detects Darwin, and dispatches to native implementations under `macos/` while preserving all 16 module IDs. `--docker` continues generating the same Linux Dockerfile.
+
+```bash
+# Install all macOS native modules (China mirrors, auto-installs Homebrew on fresh Macs, upgrades or skips existing tools)
+./setup.sh --cn
+
+# Strict mode (fail fast on exit status if any module fails verification)
+./setup.sh --cn --strict
+
+# Install core runtimes and non-commercial Docker (Colima)
+./setup.sh --cn --only base,docker,uv,nvm,rustup,gvm,sdkman
+
+# Preview macOS native actions
+./setup.sh --dry-run --cn
+```
+
+Reopen your terminal (or run `source ~/.dev-env-setups/env.sh`) after installation. `~/.dev-env-setups/env.sh` is hooked idempotently into `~/.zprofile`, `~/.zshrc`, `~/.bash_profile`, and `~/.bashrc` so managed version managers always take precedence over `/usr/bin` and raw Homebrew binaries even after macOS `path_helper` runs.
+
+| Module ID | macOS native implementation |
+|-----------|-----------------------------|
+| `base` | Xcode CLT check, Homebrew bootstrap via China mirrors on fresh Macs, core build/CLI tools, mirror config |
+| `docker` | **Colima** (MIT open-source non-commercial, Apple `vz` + VirtioFS + Rosetta 2) + Docker CLI / Compose / Buildx; preserves existing OrbStack via `docker context` |
+| `uv` | Homebrew `uv` + managed Python 3.11 / 3.13 + TUNA PyPI mirror |
+| `nvm` | `nvm` + Node.js 24 LTS + TypeScript / Bun / Yarn / pnpm + npmmirror |
+| `rustup` | `rustup` + `stable` toolchain + Cargo sparse China mirror (preserves existing user mirror config) |
+| `gvm` | `gvm` + latest stable Go (Aliyun binary mirror + `goproxy.cn`) |
+| `sdkman` | SDKMAN driven via built-in `/bin/zsh` + latest Temurin LTS JDK + Maven + Gradle |
+| `code-server` | Bottled Homebrew `code-server` + GitHub Copilot extension |
+| `chsrc` | Homebrew `chsrc` (skipped/upgraded if already installed) |
+| `xcmd` | `x-cmd` shell toolkit (skipped if already installed) |
+| `rbenv` | Homebrew `rbenv` + `ruby-build` + latest stable Ruby + Bundler + TUNA RubyGems mirror |
+| `phpbrew` | Bottled latest stable PHP + Composer (Aliyun mirror) + `phpbrew` version manager |
+| `luaenv` | `luaenv` + `lua-build` + Lua 5.4.x + LuaRocks |
+| `rig` | Homebrew `r-rig` + latest stable R + TUNA CRAN mirror (`rig add release` with passwordless sudo, bottled Homebrew R fallback otherwise) |
+| `sqlite3` | Homebrew latest `sqlite` (keg-only path prepended ahead of macOS system SQLite) |
+| `perl` | Homebrew latest Perl + `cpanm` (TUNA CPAN mirror) + `plenv` / `perl-build` |
 
 ## Windows Native and Linux Docker
 
@@ -74,8 +114,9 @@ docker build -t dev-env:latest .
 ## Requirements
 
 - **Linux**: Ubuntu 22.04+ / Debian 11+ / CentOS 7+ / Fedora / Rocky Linux, with bash, curl, wget, git and sudo or root.
+- **macOS**: macOS 13+ (Apple Silicon or Intel) with Xcode Command Line Tools; Homebrew is automatically bootstrapped via China mirrors on fresh Macs.
 - **Windows native**: Windows 10/11, PowerShell 5.1+, Git and winget. Docker Desktop installation, nvm-windows switching, or code-server MSVC/Spectre component setup may request administrator approval.
-- **Docker**: Docker Desktop on Windows or Docker Engine on Linux, using Linux containers.
+- **Docker**: Colima on macOS (MIT open-source non-commercial), Docker Desktop on Windows, or Docker Engine on Linux, using Linux containers.
 
 ## Modules
 
@@ -131,6 +172,9 @@ All mirrors can be overridden via command-line options or environment variables.
 | `--cn-ruby-build-mirror` | `MIRROR_RUBY_BUILD` | `https://mirrors.aliyun.com/ruby` | Ruby source tarballs |
 | `--cn-rubygems-source` | `MIRROR_RUBYGEMS_SOURCE` | `https://gems.ruby-china.com` | RubyGems source |
 | `--cn-php-source` | `MIRROR_PHP_SOURCE` | `https://mirrors.aliyun.com/php-src` | PHP source tarballs |
+| `--cn-brew-mirror` | `MIRROR_HOMEBREW_BASE` | `https://mirrors.tuna.tsinghua.edu.cn` | Homebrew mirror base (macOS) |
+| `--cn-cran-mirror` | `MIRROR_CRAN` | `https://mirrors.tuna.tsinghua.edu.cn/CRAN/` | R CRAN mirror (macOS) |
+| `--cn-cpan-mirror` | `MIRROR_CPAN` | `https://mirrors.tuna.tsinghua.edu.cn/CPAN/` | Perl CPAN mirror (macOS) |
 
 > The default GitHub proxy is a public third-party service. Override it with any prefix-style proxy, use `--cn-github-proxy direct` (PowerShell: `-CNGitHubProxy direct`), or set `MIRROR_FOR_GITHUB=""` to access GitHub directly.
 
@@ -147,8 +191,12 @@ See [docs/design.md](docs/design.md) for details.
 
 ```
 dev-env-setups/
-├── setup.sh                    # Linux installer and Dockerfile generator
+├── setup.sh                    # Linux / macOS installer and Dockerfile generator
 ├── setup.ps1                   # Windows native / Dockerfile generation entry point
+├── macos/
+│   ├── common.sh               # macOS helpers, Homebrew, and managed env.sh
+│   ├── mirrors.sh              # macOS China mirror config and GitHub proxy fallback
+│   └── modules.sh              # All 16 macOS native module implementations
 ├── windows/
 │   ├── common.ps1              # Windows utilities, PATH and Scoop integration
 │   ├── mirrors.ps1             # Windows mirror configuration
@@ -168,6 +216,8 @@ dev-env-setups/
 │   └── handbook.en.md          # Manual installation handbook (English)
 ├── tests/
 │   ├── test_local.sh           # Linux/Bash unit tests
+│   ├── test_macos.sh           # macOS unit tests (Bash 3.2 syntax, mirrors, idempotency)
+│   ├── test_macos_native.sh    # macOS native end-to-end integration tests
 │   ├── test_windows.ps1        # Windows unit tests
 │   ├── test_windows_native.ps1 # Windows native integration tests
 │   ├── test_docker.sh          # Linux Docker full-module integration tests
@@ -196,8 +246,12 @@ powershell -ExecutionPolicy Bypass -File tests/test_windows_docker.ps1
 ```
 
 ```bash
-# Linux/Bash unit tests (syntax and structure checks)
+# Linux/macOS unit tests (syntax and structure checks)
 bash tests/test_local.sh
+
+# macOS unit tests and native end-to-end integration tests
+bash tests/test_macos.sh
+bash tests/test_macos_native.sh
 
 # Linux Docker integration test; any missing module fails the run
 bash tests/test_docker.sh

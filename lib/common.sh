@@ -9,9 +9,18 @@ log_warn()  { echo -e "${YELLOW}[WARN]${PLAIN}  $*" >&2; }
 log_error() { echo -e "${RED}[ERROR]${PLAIN} $*" >&2; }
 log_step()  { echo -e "${BLUE}${BOLD}[STEP]${PLAIN}  $*" >&2; }
 
+is_macos() { [ "$(uname -s)" = "Darwin" ]; }
 is_root() { [ "$(id -u)" -eq 0 ]; }
 is_docker_env() { [ -f /.dockerenv ] || grep -q docker /proc/1/cgroup 2>/dev/null; }
 need_sudo() { ! is_root && ! is_docker_env; }
+
+sed_in_place() {
+    if is_macos; then
+        sed -i '' "$@"
+    else
+        sed -i "$@"
+    fi
+}
 
 sudo_cmd() {
     if is_root || is_docker_env; then
@@ -22,7 +31,9 @@ sudo_cmd() {
 }
 
 detect_os() {
-    if [ -f /etc/os-release ]; then
+    if is_macos; then
+        echo "macos"
+    elif [ -f /etc/os-release ]; then
         . /etc/os-release
         echo "${ID:-unknown}"
     else
@@ -31,7 +42,9 @@ detect_os() {
 }
 
 detect_os_version() {
-    if [ -f /etc/os-release ]; then
+    if is_macos; then
+        sw_vers -productVersion 2>/dev/null || uname -r
+    elif [ -f /etc/os-release ]; then
         . /etc/os-release
         echo "${VERSION_ID:-unknown}"
     else
@@ -40,7 +53,9 @@ detect_os_version() {
 }
 
 detect_os_codename() {
-    if command -v lsb_release &>/dev/null; then
+    if is_macos; then
+        uname -m
+    elif command -v lsb_release &>/dev/null; then
         lsb_release -cs
     elif [ -f /etc/os-release ]; then
         . /etc/os-release

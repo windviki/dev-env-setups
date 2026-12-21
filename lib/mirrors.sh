@@ -146,6 +146,11 @@ sed_github_mirror() {
     if [ -z "${MIRROR_FOR_GITHUB:-}" ]; then
         return 0
     fi
-    sed -i "s|https://github\.com|${MIRROR_FOR_GITHUB}/https://github.com|g" "$file"
-    sed -i "s|https://raw\.githubusercontent\.com|${MIRROR_FOR_GITHUB}/https://raw.githubusercontent.com|g" "$file"
+    if [ "$(uname -s)" = "Darwin" ]; then
+        sed -i '' "s|https://github\.com|${MIRROR_FOR_GITHUB}/https://github.com|g" "$file"
+        sed -i '' "s|https://raw\.githubusercontent\.com|${MIRROR_FOR_GITHUB}/https://raw.githubusercontent.com|g" "$file"
+    else
+        sed -i "s|https://github\.com|${MIRROR_FOR_GITHUB}/https://github.com|g" "$file"
+        sed -i "s|https://raw\.githubusercontent\.com|${MIRROR_FOR_GITHUB}/https://raw.githubusercontent.com|g" "$file"
+    fi
 }

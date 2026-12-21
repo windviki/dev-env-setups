@@ -2,7 +2,16 @@
 
 ## Architecture Overview
 
-dev-env-setups installs Linux and Windows native development environments and generates a common Linux Docker development image. `setup.sh` drives the Linux/Bash modules; `setup.ps1` drives the Windows/PowerShell modules.
+dev-env-setups installs Linux, macOS, and Windows native development environments and generates a common Linux Docker development image. `setup.sh` drives Linux/Bash and macOS native modules (auto-dispatching to `macos/` on Darwin); `setup.ps1` drives Windows/PowerShell modules.
+
+## macOS Architecture
+
+- When running on Darwin without `--docker`, `setup.sh` automatically loads `macos/common.sh`, `macos/mirrors.sh`, and `macos/modules.sh`; `--docker` still generates the exact same Linux Dockerfile.
+- All scripts are compatible with macOS built-in `/bin/bash` 3.2 and BSD `sed`. SDKMAN (which requires Bash 4+ or Zsh) is driven through macOS's built-in `/bin/zsh`.
+- **Fresh & existing Macs**: `base` bootstraps Homebrew via China mirrors (`NONINTERACTIVE=1`) on fresh Macs and safely skips installation when already present; `brew install`/`upgrade` sets `HOMEBREW_NO_ASK=1` for Homebrew 7.x compatibility; existing user Cargo and Homebrew mirror configurations are preserved.
+- **Non-commercial Docker runtime**: uses **Colima** (MIT open-source, Apple `Virtualization.framework` `vz` + VirtioFS + Rosetta 2) with Homebrew `docker`, `docker-compose`, and `docker-buildx` linked into `~/.docker/cli-plugins/`, coexisting cleanly with OrbStack through separate `docker context` entries.
+- **Unified managed environment (`~/.dev-env-setups/env.sh`)**: hooked idempotently into `~/.zprofile`, `~/.zshrc`, `~/.bash_profile`, and `~/.bashrc`, explicitly prepending `NVM_BIN`, `GOROOT/bin`, `SDKMAN_DIR/candidates/*/current/bin`, `rbenv`/`luaenv`/`plenv`/`rustup`, and keg-only Homebrew `sqlite` so managed runtimes remain first even after macOS `/etc/zprofile` (`path_helper`) runs.
+- **Resilient China mirrors**: probes the configured GitHub proxy once per run and automatically fails over to working China proxies (`gh-proxy.com`, `ghproxy.net`, etc.), falls back RubyGems mirrors to TUNA when TLS fails, uses Cargo sparse indexes, and configures TUNA/Aliyun mirrors for Homebrew, PyPI, Rustup, Go, Composer, CRAN, and CPAN.
 
 ## Windows Architecture
 

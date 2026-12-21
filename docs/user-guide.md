@@ -51,6 +51,37 @@ git clone <repo-url> && cd dev-env-setups
 ./setup.sh --cn --only base,uv,nvm --dry-run
 ```
 
+## macOS 原生使用
+
+```bash
+# 安装全部 macOS 原生模块（中国大陆镜像加速）
+./setup.sh --cn
+
+# 严格校验模式（任一模块验证失败即返回非零退出码）
+./setup.sh --cn --strict
+
+# 自定义 Homebrew / CRAN / CPAN 镜像
+./setup.sh --cn \
+  --cn-brew-mirror https://mirrors.bfsu.edu.cn \
+  --cn-cran-mirror https://mirrors.tuna.tsinghua.edu.cn/CRAN/
+
+# 仅安装基础工具、Colima Docker 与核心语言
+./setup.sh --cn --only base,docker,uv,nvm,rustup,gvm,sdkman
+```
+
+安装完成后重新打开终端或执行 `source ~/.dev-env-setups/env.sh`。
+
+```bash
+# macOS 版本管理与 Docker 上下文切换示例
+nvm install 24 && nvm use 24
+gvm install go1.27.5 --binary && gvm use go1.27.5 --default
+sdk install java && sdk default java <version>
+rbenv install -l && rbenv global <version>
+luaenv versions && plenv versions
+colima status && docker context use colima      # 切换到 MIT 非商用 Colima 引擎
+docker context use orbstack                     # 若本机保留了 OrbStack，可随时切回
+```
+
 ## Windows native 使用
 
 ```powershell

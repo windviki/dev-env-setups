@@ -51,6 +51,37 @@ git clone <repo-url> && cd dev-env-setups
 ./setup.sh --cn --only base,uv,nvm --dry-run
 ```
 
+## macOS Native Usage
+
+```bash
+# Install all macOS native modules (China mainland mirrors)
+./setup.sh --cn
+
+# Strict mode (fail fast if any module verification fails)
+./setup.sh --cn --strict
+
+# Override Homebrew / CRAN / CPAN mirrors
+./setup.sh --cn \
+  --cn-brew-mirror https://mirrors.bfsu.edu.cn \
+  --cn-cran-mirror https://mirrors.tuna.tsinghua.edu.cn/CRAN/
+
+# Install only base tools, Colima Docker, and core languages
+./setup.sh --cn --only base,docker,uv,nvm,rustup,gvm,sdkman
+```
+
+Reopen your terminal or run `source ~/.dev-env-setups/env.sh` afterwards.
+
+```bash
+# macOS version management and Docker context examples
+nvm install 24 && nvm use 24
+gvm install go1.27.5 --binary && gvm use go1.27.5 --default
+sdk install java && sdk default java <version>
+rbenv install -l && rbenv global <version>
+luaenv versions && plenv versions
+colima status && docker context use colima      # MIT non-commercial Colima engine
+docker context use orbstack                     # switch back if OrbStack is also installed
+```
+
 ## Windows Native Usage
 
 ```powershell

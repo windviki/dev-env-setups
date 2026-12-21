@@ -2,7 +2,16 @@
 
 ## 架构概述
 
-dev-env-setups 支持 Linux、Windows native 开发环境部署，并生成统一的 Linux Docker 开发镜像。`setup.sh` 驱动 Linux/Bash 模块，`setup.ps1` 驱动 Windows/PowerShell 模块。
+dev-env-setups 支持 Linux、macOS 与 Windows native 开发环境部署，并生成统一的 Linux Docker 开发镜像。`setup.sh` 驱动 Linux/Bash 与 macOS 原生模块（Darwin 自动分发至 `macos/`），`setup.ps1` 驱动 Windows/PowerShell 模块。
+
+## macOS 架构
+
+- `setup.sh` 在检测到 macOS（`uname -s == Darwin`）且非 `--docker` 模式时，自动加载 `macos/common.sh`、`macos/mirrors.sh` 与 `macos/modules.sh`；`--docker` 模式保持生成完全一致的 Linux Dockerfile。
+- 脚本全面兼容 macOS 自带的 `/bin/bash` 3.2 与 BSD `sed`；要求 Bash 4+ 或 Zsh 的 SDKMAN 通过 macOS 原生 `/bin/zsh` 驱动。
+- **新机与既有环境兼容**：`base` 在新机上通过清华 Homebrew 镜像完成 `NONINTERACTIVE=1` 无人值守安装，在已有 Homebrew 环境下安全跳过；所有 `brew install/upgrade` 均启用 `HOMEBREW_NO_ASK=1` 以适配 Homebrew 7.x 默认确认交互；Cargo/Homebrew 镜像配置会保留用户既有自定义源。
+- **非商用 Docker 选型**：采用 MIT 协议 100% 开源非商用的 **Colima**（基于 Lima + Apple `Virtualization.framework` `vz` + VirtioFS + Rosetta 2）搭配 Homebrew `docker` / `docker-compose` / `docker-buildx`，通过 `~/.docker/cli-plugins/` 挂载插件，并与已有 OrbStack 通过 `docker context` 完全隔离共存。
+- **统一受管环境（`~/.dev-env-setups/env.sh`）**：以幂等标记块接入 `~/.zprofile`、`~/.zshrc`、`~/.bash_profile`、`~/.bashrc`，在 macOS `/etc/zprofile`（`path_helper`）运行后显式将 `NVM_BIN`、`GOROOT/bin`、`SDKMAN_DIR/candidates/*/current/bin`、`rbenv`/`luaenv`/`plenv`/`rustup`/Homebrew `sqlite` 置顶，避免被系统 `/usr/bin` 或原始 Homebrew 包遮挡。
+- **国内镜像与自动回退**：支持 GitHub 前缀代理连通性探测及多节点自动回退（如 `ghfast.top` 不可达时自动切换 `gh-proxy.com` / `ghproxy.net`）、RubyGems 镜像 TLS 回退（优先切换至清华源）、Cargo 稀疏索引、阿里云 Go 二进制与 Composer 镜像、清华 PyPI/Rustup/CRAN/CPAN/Homebrew 镜像。
 
 ## Windows 架构
 
